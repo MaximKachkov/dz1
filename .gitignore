@@ -1,0 +1,11 @@
+/.env
+/.env.*
+!/.env.example
+
+/.agents/
+/.scratch/
+/AGENTS.md
+/docs/reading-the-code.md
+/docs/reading-task-*.md
+/install-skills.ps1
+/skills-lock.json
