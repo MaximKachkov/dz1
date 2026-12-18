@@ -1,0 +1,603 @@
+openapi: 3.0.3
+info:
+  title: Users API
+  version: 0.1.0
+paths:
+  /auth/register:
+    post:
+      summary: Register a user
+      description: Creates a user and the first session. Registration is public.
+      operationId: registerUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+            example:
+              login: Alice_01
+              email: alice@example.com
+              password: secret 123
+              age: 25
+              description: Hello!
+      responses:
+        '201':
+          description: User and session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          description: Malformed JSON or invalid registration fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: validation_error
+                  message: Enter an integer from 1 to 130.
+                  field: age
+        '409':
+          description: Login or email already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                login:
+                  value:
+                    error:
+                      code: login_taken
+                      message: Login is already taken.
+                      field: login
+                email:
+                  value:
+                    error:
+                      code: email_taken
+                      message: Email is already taken.
+                      field: email
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/login:
+    post:
+      summary: Log in
+      description: Creates a separate session for each successful login and leaves existing sessions active.
+      operationId: loginUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+            example:
+              login: ' ALICE_01 '
+              password: secret 123
+      responses:
+        '200':
+          description: Session created
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          description: Malformed JSON or missing or incorrectly typed login fields
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid login or password, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: invalid_credentials
+                  message: Invalid login or password.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/refresh:
+    post:
+      summary: Refresh a token pair
+      description: Replaces the refresh token for the current session and starts a new full refresh lifetime. Reusing the previous token returns 401 and preserves the current session.
+      operationId: refreshTokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      responses:
+        '200':
+          description: New token pair
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          description: Malformed JSON or missing or incorrectly typed refresh_token field
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid, expired, or already used refresh token, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: invalid_refresh_token
+                  message: A valid refresh token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/logout:
+    post:
+      summary: End the current session
+      description: Revokes the session identified by the current refresh token. Existing access tokens remain valid until they expire, and other sessions continue to work.
+      operationId: logout
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      responses:
+        '204':
+          description: Session ended
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+        '400':
+          description: Malformed JSON or missing or incorrectly typed refresh_token field
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Invalid, expired, or already used refresh token, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: invalid_refresh_token
+                  message: A valid refresh token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /profile/my:
+    get:
+      summary: Read your profile
+      description: Returns the profile of the active user identified by the access token.
+      operationId: readOwnProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          description: Missing, expired, or invalid access token, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+            WWW-Authenticate:
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: unauthorized
+                  message: A valid access token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      summary: Update your profile
+      description: Updates the supplied fields for the active user identified by the access token. Omitted fields keep their values. Send an empty string to clear the description. The JSON request body must be at most 64 KiB.
+      operationId: updateOwnProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+            example:
+              age: 31
+      responses:
+        '200':
+          description: Updated current user profile
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          description: Invalid JSON object, body over 64 KiB, unknown fields, empty update, or invalid field values including null
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidJson:
+                  value:
+                    error:
+                      code: invalid_json
+                      message: Send a valid profile JSON object.
+                emptyUpdate:
+                  value:
+                    error:
+                      code: validation_error
+                      message: Provide age or description.
+                invalidAge:
+                  value:
+                    error:
+                      code: validation_error
+                      message: Enter an integer from 1 to 130.
+                      field: age
+        '401':
+          description: Missing, expired, or invalid access token, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+            WWW-Authenticate:
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: unauthorized
+                  message: A valid access token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Delete your profile
+      description: Soft-deletes the active user identified by the access token and revokes every session. Previously issued access and refresh tokens lose access immediately. The login and email remain reserved.
+      operationId: deleteOwnProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Profile deleted and all sessions revoked
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+        '401':
+          description: Missing, expired, or invalid access token, or inactive user (including an already deleted profile)
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+            WWW-Authenticate:
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: unauthorized
+                  message: A valid access token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /users:
+    get:
+      summary: Search active users by login
+      description: Returns public profiles in ascending bytewise login order. Supply each query parameter at most once. Access requires an active account.
+      operationId: searchUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          allowEmptyValue: true
+          description: Optional case-insensitive login prefix. An empty or omitted prefix matches all logins. An underscore matches a literal underscore.
+          schema:
+            type: string
+            maxLength: 32
+            pattern: '^[A-Za-z0-9_]{0,32}$'
+        - name: limit
+          in: query
+          description: Maximum number of profiles to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Opaque next_cursor from an earlier page for the same case-insensitive prefix. Continues strictly after the last login on that page.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 90
+      responses:
+        '200':
+          description: A page of public profiles. An empty result contains an empty users array.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersPage'
+        '400':
+          description: Malformed query string, unknown or repeated parameter, invalid value, or cursor for another filter
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: validation_error
+                  message: Use a cursor returned for this search filter.
+                  field: cursor
+        '401':
+          description: Missing, expired, or invalid access token, or inactive user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+            WWW-Authenticate:
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: unauthorized
+                  message: A valid access token is required.
+        '500':
+          description: Unexpected server error
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateResponseCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  headers:
+    PrivateResponseCacheControl:
+      schema:
+        type: string
+      example: no-store
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    UsersPage:
+      type: object
+      additionalProperties: false
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicProfile'
+        next_cursor:
+          type: string
+          description: Present only when another page of results is available.
+    PublicProfile:
+      type: object
+      additionalProperties: false
+      required: [id, login, age, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        age:
+          type: integer
+          minimum: 1
+          maximum: 130
+        description:
+          type: string
+          maxLength: 1000
+    Profile:
+      type: object
+      required: [id, login, email, age, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        email:
+          type: string
+          format: email
+        age:
+          type: integer
+          minimum: 1
+          maximum: 130
+        description:
+          type: string
+          maxLength: 1000
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        age:
+          type: integer
+          minimum: 1
+          maximum: 130
+        description:
+          type: string
+          maxLength: 1000
+          description: Up to 1000 Unicode characters without a NUL character. An empty string clears the description.
+    Login:
+      type: object
+      additionalProperties: false
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          description: Trimmed and lowercased before validation. The normalized login matches `^[a-z0-9_]{3,32}$`.
+        password:
+          type: string
+          description: Maximum 72 UTF-8 bytes. Spaces and Unicode are preserved.
+    Refresh:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          description: Current refresh JWT for the session.
+    Registration:
+      type: object
+      additionalProperties: false
+      required: [login, email, password, age]
+      properties:
+        login:
+          type: string
+          description: Trimmed and lowercased before validation. The normalized login matches `^[a-z0-9_]{3,32}$`.
+        email:
+          type: string
+          description: A valid email address of at most 254 UTF-8 bytes after trimming and lowercasing.
+        password:
+          type: string
+          minLength: 8
+          description: Maximum 72 UTF-8 bytes. Spaces and Unicode are preserved.
+        age:
+          type: integer
+          minimum: 1
+          maximum: 130
+        description:
+          type: string
+          default: ''
+          maxLength: 1000
+          description: A profile description without NUL characters.
+    Tokens:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token:
+          type: string
+          description: HS256 access JWT.
+        refresh_token:
+          type: string
+          description: Single-use HS256 refresh JWT for the session.
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            field:
+              type: string
+              description: Request field associated with the error, when available.
