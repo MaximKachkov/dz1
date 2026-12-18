@@ -13,7 +13,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"users-api/internal/core/repository/postgres"
-	authservice "users-api/internal/features/auth/service"
+	"users-api/internal/core/token"
 	"users-api/internal/testutil/postgres"
 )
 
@@ -24,7 +24,7 @@ func TestLogoutWithPostgres(t *testing.T) {
 	if err := postgres.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	settings := authservice.TokenSettings{
+	settings := token.Settings{
 		AccessSecret: "integration-access-secret", RefreshSecret: "integration-refresh-secret",
 		AccessTTL: time.Minute, RefreshTTL: time.Hour,
 	}

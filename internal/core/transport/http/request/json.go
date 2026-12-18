@@ -8,6 +8,8 @@ import (
 	"users-api/internal/core/errors"
 )
 
+const MaxJSONBodyBytes = 64 << 10
+
 var ErrInvalidJSON = errors.New("invalid JSON object")
 
 type JSONField struct {

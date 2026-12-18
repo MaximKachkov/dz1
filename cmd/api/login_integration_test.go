@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"users-api/internal/core/repository/postgres"
+	"users-api/internal/core/token"
 	authservice "users-api/internal/features/auth/service"
 	"users-api/internal/testutil/postgres"
 )
@@ -26,7 +27,7 @@ func TestIndependentLoginsWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	const refreshSecret = "integration-refresh-secret"
-	router := newRouter(pool, authservice.TokenSettings{
+	router := newRouter(pool, token.Settings{
 		AccessSecret: "integration-access-secret", RefreshSecret: refreshSecret,
 		AccessTTL: time.Minute, RefreshTTL: time.Hour,
 	}, slog.Default())

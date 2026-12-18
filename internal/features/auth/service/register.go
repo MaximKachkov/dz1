@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 
 	"users-api/internal/core/domain"
 	"users-api/internal/core/errors"
@@ -29,7 +28,7 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (Tokens, er
 	if err != nil {
 		return Tokens{}, err
 	}
-	passwordHash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	passwordHash, err := s.passwords.Hash(input.Password)
 	if err != nil {
 		return Tokens{}, fmt.Errorf("hash password: %w", err)
 	}
@@ -37,13 +36,13 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (Tokens, er
 	if err != nil {
 		return Tokens{}, fmt.Errorf("generate user ID: %w", err)
 	}
-	tokens, session, err := s.issueTokens(userID)
+	tokens, session, err := s.tokens.Issue(userID)
 	if err != nil {
 		return Tokens{}, err
 	}
 
 	user := domain.User{
-		ID: userID, Login: input.Login, Email: input.Email, PasswordHash: string(passwordHash),
+		ID: userID, Login: input.Login, Email: input.Email, PasswordHash: passwordHash,
 		Age: input.Age, Description: input.Description,
 	}
 	if err := s.store.CreateUserAndSession(ctx, user, session); err != nil {

@@ -27,7 +27,7 @@ func RegisterLoginRoute(router gin.IRoutes, authenticator Authenticator, logger 
 
 func login(c *gin.Context, authenticator Authenticator, logger *slog.Logger) {
 	c.Header("Cache-Control", "no-store")
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, request.MaxJSONBodyBytes)
 	input, err := decodeLogin(c.Request.Body)
 	var tokens service.Tokens
 	if err == nil {

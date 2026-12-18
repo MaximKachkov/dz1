@@ -12,8 +12,12 @@ type apiError struct {
 	Field   string `json:"field,omitempty"`
 }
 
+type errorResponse struct {
+	Error apiError `json:"error"`
+}
+
 func WriteError(c *gin.Context, status int, code, message, field string) {
-	c.JSON(status, gin.H{"error": apiError{Code: code, Message: message, Field: field}})
+	c.JSON(status, errorResponse{Error: apiError{Code: code, Message: message, Field: field}})
 }
 
 func AbortUnauthorized(c *gin.Context) {

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"users-api/internal/core/repository/postgres"
-	authservice "users-api/internal/features/auth/service"
+	"users-api/internal/core/token"
 	"users-api/internal/testutil/postgres"
 )
 
@@ -25,7 +25,7 @@ func TestSearchUsersWithPostgres(t *testing.T) {
 	if err := postgres.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	router := newRouter(pool, authservice.TokenSettings{
+	router := newRouter(pool, token.Settings{
 		AccessSecret: "integration-access-secret", RefreshSecret: "integration-refresh-secret",
 		AccessTTL: time.Minute, RefreshTTL: time.Hour,
 	}, slog.Default())

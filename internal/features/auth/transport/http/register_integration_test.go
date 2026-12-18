@@ -15,7 +15,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
+	"users-api/internal/core/password"
 	"users-api/internal/core/repository/postgres"
+	"users-api/internal/core/token"
 	authpostgres "users-api/internal/features/auth/repository/postgres"
 	auth "users-api/internal/features/auth/service"
 	"users-api/internal/testutil/postgres"
@@ -41,10 +43,10 @@ func TestRegistrationWithPostgres(t *testing.T) {
 	const refreshSecret = "integration-refresh-secret"
 	const accessTTL = 2 * time.Minute
 	const refreshTTL = 48 * time.Hour
-	service := auth.NewService(authpostgres.NewStore(pool), auth.TokenSettings{
+	service := auth.NewService(authpostgres.NewStore(pool), token.NewManager(token.Settings{
 		AccessSecret: accessSecret, RefreshSecret: refreshSecret,
 		AccessTTL: accessTTL, RefreshTTL: refreshTTL,
-	})
+	}), password.Hasher{})
 	router := testRouter(service, slog.Default())
 
 	response := registerJSON(router, `{"login":" Alice_01 ","email":" ALICE@EXAMPLE.COM ","password":" пароль ","age":130}`)

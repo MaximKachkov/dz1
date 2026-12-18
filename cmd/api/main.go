@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"users-api/internal/core/config"
+	"users-api/internal/core/password"
 	"users-api/internal/core/repository/postgres"
+	"users-api/internal/core/token"
 	"users-api/internal/core/transport/http/middleware"
 	"users-api/internal/core/transport/http/server"
 	authpostgres "users-api/internal/features/auth/repository/postgres"
@@ -53,7 +55,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 
 	gin.SetMode(gin.ReleaseMode)
-	router := newRouter(pool, authservice.TokenSettings{
+	router := newRouter(pool, token.Settings{
 		AccessSecret: cfg.AccessSecret, RefreshSecret: cfg.RefreshSecret,
 		AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
 	}, logger)
@@ -62,20 +64,31 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen on HTTP address: %w", err)
 	}
+	cleanupCtx, stopCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		cleanExpiredSessions(cleanupCtx, logger, sessionCleanupInterval, authpostgres.NewStore(pool).DeleteExpiredSessions)
+	}()
+	defer func() {
+		stopCleanup()
+		<-cleanupDone
+	}()
 	logger.Info("API listening", "address", listener.Addr().String())
 	return server.Serve(ctx, httpServer, listener)
 }
 
-func newRouter(pool *pgxpool.Pool, tokens authservice.TokenSettings, logger *slog.Logger) *gin.Engine {
+func newRouter(pool *pgxpool.Pool, tokens token.Settings, logger *slog.Logger) *gin.Engine {
 	router := server.NewRouter()
-	auth := authservice.NewService(authpostgres.NewStore(pool), tokens)
+	tokenManager := token.NewManager(tokens)
+	auth := authservice.NewService(authpostgres.NewStore(pool), tokenManager, password.Hasher{})
 	authhttp.RegisterRoutes(router, auth, logger)
 	authhttp.RegisterLoginRoute(router, auth, logger)
 	authhttp.RegisterRefreshRoute(router, auth, logger)
 	authhttp.RegisterLogoutRoute(router, auth, logger)
 	userStore := userspostgres.NewStore(pool, authpostgres.DeleteUserSessions)
 	users := usersservice.NewService(userStore)
-	requireAccess := middleware.RequireAccess(auth.VerifyAccessToken)
+	requireAccess := middleware.RequireAccess(tokenManager.VerifyAccessToken)
 	usershttp.RegisterRoutes(router, users, requireAccess, logger)
 	usershttp.RegisterUpdateProfileRoute(router, users, requireAccess, logger)
 	usershttp.RegisterDeleteProfileRoute(router, users, requireAccess, logger)

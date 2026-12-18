@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"users-api/internal/core/domain"
+	"users-api/internal/core/token"
 )
 
 type Store interface {
@@ -17,11 +18,25 @@ type Store interface {
 	DeleteSession(ctx context.Context, userID, sessionID uuid.UUID, hash [sha256.Size]byte) error
 }
 
+type TokenManager interface {
+	Issue(userID uuid.UUID) (token.Tokens, domain.Session, error)
+	Rotate(userID, sessionID uuid.UUID) (token.Tokens, domain.Session, error)
+	VerifyRefreshToken(raw string) (userID, sessionID uuid.UUID, err error)
+	HashRefresh(raw string) [sha256.Size]byte
+}
+type PasswordHasher interface {
+	Hash(plain string) (string, error)
+	Compare(hash, plain string) (bool, error)
+	CompareUnknown(plain string) error
+}
+type Tokens = token.Tokens
+
 type Service struct {
-	store  Store
-	tokens TokenSettings
+	store     Store
+	tokens    TokenManager
+	passwords PasswordHasher
 }
 
-func NewService(store Store, tokens TokenSettings) *Service {
-	return &Service{store: store, tokens: tokens}
+func NewService(store Store, tokens TokenManager, passwords PasswordHasher) *Service {
+	return &Service{store: store, tokens: tokens, passwords: passwords}
 }

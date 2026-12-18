@@ -25,7 +25,7 @@ func RegisterRoutes(router gin.IRoutes, registrar Registrar, logger *slog.Logger
 }
 
 func register(c *gin.Context, registrar Registrar, logger *slog.Logger) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, request.MaxJSONBodyBytes)
 	input, err := decodeRegistration(c.Request.Body)
 	var tokens service.Tokens
 	if err == nil {

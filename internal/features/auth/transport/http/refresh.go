@@ -41,7 +41,7 @@ func refresh(c *gin.Context, refresher Refresher, logger *slog.Logger) {
 }
 
 func readRefresh(c *gin.Context) (string, error) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, request.MaxJSONBodyBytes)
 	return decodeRefresh(c.Request.Body)
 }
 

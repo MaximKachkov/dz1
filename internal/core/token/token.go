@@ -1,4 +1,4 @@
-package service
+package token
 
 import (
 	"crypto/sha256"
@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"users-api/internal/core/domain"
+	"users-api/internal/core/errors"
 )
 
 const (
@@ -22,11 +23,30 @@ type Tokens struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-type TokenSettings struct {
+type Settings struct {
 	AccessSecret  string
 	RefreshSecret string
 	AccessTTL     time.Duration
 	RefreshTTL    time.Duration
+}
+
+type Manager struct {
+	settings Settings
+}
+
+func NewManager(settings Settings) *Manager {
+	return &Manager{settings: settings}
+}
+
+func (m *Manager) HashRefresh(raw string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(raw))
+}
+func (m *Manager) Rotate(userID, sessionID uuid.UUID) (Tokens, domain.Session, error) {
+	refreshID, err := uuid.NewRandom()
+	if err != nil {
+		return Tokens{}, domain.Session{}, fmt.Errorf("generate refresh token ID: %w", err)
+	}
+	return m.issueTokenPair(userID, sessionID, refreshID)
 }
 
 type tokenClaims struct {
@@ -35,15 +55,15 @@ type tokenClaims struct {
 	SessionID string `json:"sid,omitempty"`
 }
 
-func (s *Service) issueTokens(userID uuid.UUID) (Tokens, domain.Session, error) {
+func (m *Manager) Issue(userID uuid.UUID) (Tokens, domain.Session, error) {
 	sessionID, err := uuid.NewRandom()
 	if err != nil {
 		return Tokens{}, domain.Session{}, fmt.Errorf("generate session ID: %w", err)
 	}
-	return s.issueTokenPair(userID, sessionID, sessionID)
+	return m.issueTokenPair(userID, sessionID, sessionID)
 }
 
-func (s *Service) issueTokenPair(userID, sessionID, refreshID uuid.UUID) (Tokens, domain.Session, error) {
+func (m *Manager) issueTokenPair(userID, sessionID, refreshID uuid.UUID) (Tokens, domain.Session, error) {
 	accessID, err := uuid.NewRandom()
 	if err != nil {
 		return Tokens{}, domain.Session{}, fmt.Errorf("generate access token ID: %w", err)
@@ -51,9 +71,9 @@ func (s *Service) issueTokenPair(userID, sessionID, refreshID uuid.UUID) (Tokens
 
 	now := time.Now().UTC()
 	issuedAt := jwt.NewNumericDate(now)
-	accessExpiry := jwt.NewNumericDate(now.Add(s.tokens.AccessTTL))
-	refreshExpiry := jwt.NewNumericDate(now.Add(s.tokens.RefreshTTL))
-	access, err := signToken(s.tokens.AccessSecret, tokenClaims{
+	accessExpiry := jwt.NewNumericDate(now.Add(m.settings.AccessTTL))
+	refreshExpiry := jwt.NewNumericDate(now.Add(m.settings.RefreshTTL))
+	access, err := signToken(m.settings.AccessSecret, tokenClaims{
 		Type: accessTokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject: userID.String(), IssuedAt: issuedAt, ExpiresAt: accessExpiry, ID: accessID.String(),
@@ -72,13 +92,13 @@ func (s *Service) issueTokenPair(userID, sessionID, refreshID uuid.UUID) (Tokens
 	if refreshID != sessionID {
 		refreshClaims.SessionID = sessionID.String()
 	}
-	refresh, err := signToken(s.tokens.RefreshSecret, refreshClaims)
+	refresh, err := signToken(m.settings.RefreshSecret, refreshClaims)
 	if err != nil {
 		return Tokens{}, domain.Session{}, fmt.Errorf("sign refresh token: %w", err)
 	}
 
 	tokens := Tokens{AccessToken: access, RefreshToken: refresh}
-	session := domain.Session{ID: sessionID, RefreshHash: sha256.Sum256([]byte(refresh)), ExpiresAt: refreshExpiry.Time}
+	session := domain.Session{ID: sessionID, RefreshHash: m.HashRefresh(refresh), ExpiresAt: refreshExpiry.Time}
 	return tokens, session, nil
 }
 
@@ -86,8 +106,8 @@ func signToken(secret string, claims tokenClaims) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 }
 
-func (s *Service) VerifyAccessToken(raw string) (uuid.UUID, error) {
-	claims, err := verifyToken(raw, s.tokens.AccessSecret, accessTokenType)
+func (m *Manager) VerifyAccessToken(raw string) (uuid.UUID, error) {
+	claims, err := verifyToken(raw, m.settings.AccessSecret, accessTokenType)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -117,4 +137,28 @@ func tokenUUID(value string) (uuid.UUID, error) {
 		return uuid.Nil, errors.New("token UUID is zero")
 	}
 	return id, nil
+}
+
+func (m *Manager) VerifyRefreshToken(raw string) (userID, sessionID uuid.UUID, err error) {
+	claims, err := verifyToken(raw, m.settings.RefreshSecret, refreshTokenType)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, domainerr.ErrInvalidRefreshToken
+	}
+	userID, err = tokenUUID(claims.Subject)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, domainerr.ErrInvalidRefreshToken
+	}
+	sessionID, err = claims.refreshSessionID()
+	if err != nil {
+		return uuid.Nil, uuid.Nil, domainerr.ErrInvalidRefreshToken
+	}
+	return userID, sessionID, nil
+}
+
+func (claims tokenClaims) refreshSessionID() (uuid.UUID, error) {
+	// Refresh tokens issued before the first rotation carry the session ID in jti.
+	if claims.SessionID == "" {
+		return tokenUUID(claims.ID)
+	}
+	return tokenUUID(claims.SessionID)
 }

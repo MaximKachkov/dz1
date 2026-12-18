@@ -33,7 +33,7 @@ func updateOwnProfile(c *gin.Context, updater ProfileUpdater, logger *slog.Logge
 		response.AbortUnauthorized(c)
 		return
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, request.MaxJSONBodyBytes)
 	var input service.UpdateProfileInput
 	err := request.DecodeObject(c.Request.Body,
 		request.JSONField{Name: "age", Destination: &input.Age, Type: "integer"},
